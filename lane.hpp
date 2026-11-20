@@ -18,7 +18,7 @@ public:
     lane(int y_coord, lane_type t, direction d, float spd, int bg)
         : y(y_coord), type(t), dir(d), speed(spd), bg_color(bg) {}
 
-    void add_obstacle(int start_x, const std::string& sprite, int fg_color);
+    void add_obstacle(int start_x, const std::string& sprite, int fg_color, int custom_bg = -1);
     void update(int map_width);
 
     bool check_collision(const chicken& player, float& log_drift) const;

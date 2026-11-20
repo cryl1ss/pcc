@@ -1,7 +1,9 @@
 #include "lane.hpp"
 
-void lane::add_obstacle(int start_x, const std::string& sprite, int fg_color) {
-    obstacles.emplace_back(position{start_x, y}, sprite, fg_color, bg_color, dir, speed);
+void lane::add_obstacle(int start_x, const std::string& sprite, int fg_color, int custom_bg) {
+    // Default value means lane.bg_color is used
+    int obs_bg = (custom_bg == -1) ? bg_color : custom_bg;
+    obstacles.emplace_back(position{start_x, y}, sprite, fg_color, obs_bg, dir, speed);
 }
 
 void lane::update(int map_width) {
