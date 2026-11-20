@@ -28,6 +28,6 @@ namespace colors {
     constexpr int car_red = 196;
     constexpr int car_cyan = 51;
     constexpr int car_orange = 208;
-    constexpr int car_pink = 299;
+    constexpr int car_pink = 199;
 }
 #endif
