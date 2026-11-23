@@ -3,6 +3,7 @@
 #include <chrono>
 #include <sstream>
 #include <cstdio>
+#include <algorithm>
 #include "game_engine.hpp"
 #include "terminal.hpp"
 
@@ -15,7 +16,73 @@ game_engine::~game_engine() {
 }
 
 void game_engine::init_level() {
-    // TODO: fill up lanes and add obstacles into them
+    state.lanes.clear();
+    float mult = 1.0f + static_cast<float>(state.level - 1) * 0.15f;
+
+    // y = 0: finish lane
+    state.lanes.emplace_back(0, lane_type::Grass, direction::Right, 0.0f, colors::grass_bg);
+
+    // y = 1..5: river
+    state.lanes.emplace_back(1, lane_type::River, direction::Right, 0.35f * mult, colors::river_bg);
+    state.lanes.back().add_obstacle(4,  "=========", colors::log_fg, colors::log_bg);
+    state.lanes.back().add_obstacle(28, "=========", colors::log_fg, colors::log_bg);
+
+    state.lanes.emplace_back(2, lane_type::River, direction::Left,  0.45f * mult, colors::river_bg);
+    state.lanes.back().add_obstacle(10, "=======",   colors::log_fg, colors::log_bg);
+    state.lanes.back().add_obstacle(34, "=======",   colors::log_fg, colors::log_bg);
+
+    state.lanes.emplace_back(3, lane_type::River, direction::Right, 0.25f * mult, colors::river_bg);
+    state.lanes.back().add_obstacle(2,  "===========", colors::log_fg, colors::log_bg);
+    state.lanes.back().add_obstacle(26, "===========", colors::log_fg, colors::log_bg);
+
+    state.lanes.emplace_back(4, lane_type::River, direction::Left,  0.40f * mult, colors::river_bg);
+    state.lanes.back().add_obstacle(15, "========",  colors::log_fg, colors::log_bg);
+    state.lanes.back().add_obstacle(38, "========",  colors::log_fg, colors::log_bg);
+
+    state.lanes.emplace_back(5, lane_type::River, direction::Right, 0.30f * mult, colors::river_bg);
+    state.lanes.back().add_obstacle(6,  "=========", colors::log_fg, colors::log_bg);
+    state.lanes.back().add_obstacle(30, "=========", colors::log_fg, colors::log_bg);
+
+    // y = 6..7: middle safe lanes
+    state.lanes.emplace_back(6, lane_type::Grass, direction::Right, 0.0f, colors::grass_bg);
+    state.lanes.emplace_back(7, lane_type::Grass, direction::Right, 0.0f, colors::grass_bg);
+
+    // y = 8..15: road
+    state.lanes.emplace_back(8, lane_type::Road, direction::Left,  0.55f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(8,  "<==>", colors::car_pink);
+    state.lanes.back().add_obstacle(32, "<==>", colors::car_cyan);
+
+    state.lanes.emplace_back(9, lane_type::Road, direction::Right, 0.30f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(5,  "[======]", colors::car_orange);
+    state.lanes.back().add_obstacle(30, "[======]", colors::car_red);
+
+    state.lanes.emplace_back(10, lane_type::Road, direction::Left, 0.45f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(12, "[===]", colors::car_cyan);
+    state.lanes.back().add_obstacle(38, "[===]", colors::car_pink);
+
+    state.lanes.emplace_back(11, lane_type::Road, direction::Right, 0.65f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(20, "<==>", colors::car_red);
+
+    state.lanes.emplace_back(12, lane_type::Road, direction::Left,  0.35f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(3,  "[===]", colors::car_orange);
+    state.lanes.back().add_obstacle(22, "[===]", colors::car_cyan);
+    state.lanes.back().add_obstacle(40, "[===]", colors::car_red);
+
+    state.lanes.emplace_back(13, lane_type::Road, direction::Right, 0.25f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(10, "[======]", colors::car_pink);
+    state.lanes.back().add_obstacle(35, "[======]", colors::car_orange);
+
+    state.lanes.emplace_back(14, lane_type::Road, direction::Left,  0.50f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(16, "[===]", colors::car_red);
+    state.lanes.back().add_obstacle(42, "[===]", colors::car_cyan);
+
+    state.lanes.emplace_back(15, lane_type::Road, direction::Right, 0.40f * mult, colors::road_bg);
+    state.lanes.back().add_obstacle(4,  "[===]", colors::car_orange);
+    state.lanes.back().add_obstacle(27, "[===]", colors::car_pink);
+
+    // y = 16..17: start safe lanes
+    state.lanes.emplace_back(16, lane_type::Grass, direction::Right, 0.0f, colors::grass_bg);
+    state.lanes.emplace_back(17, lane_type::Grass, direction::Right, 0.0f, colors::grass_bg);
 }
 
 void game_engine::run() {
@@ -40,11 +107,50 @@ void game_engine::input_loop() {
             continue;
         }
 
-        std::lock_guard<std::mutex> lock(state.state_mutex);
-        if (c == 'q' || c == 27) { // 27 is ASCII for ESC
-            state.is_running = false;
+        int dx = 0;
+        int dy = 0;
+        bool quit = false;
+
+        if (c == 27) { // ESC or start of arrow sequence
+            int next1 = std::getchar();
+            if (next1 == EOF) {
+                std::clearerr(stdin);
+                quit = true; // this was ESC
+            } else if (next1 == '[') {
+                int next2 = std::getchar();
+                if (next2 == EOF) {
+                    std::clearerr(stdin);
+                } else if (next2 == 'A') {
+                    dy = -1; // up arrow
+                } else if (next2 == 'B') {
+                    dy = 1;  // down arrow
+                } else if (next2 == 'C') {
+                    dx = 1;  // right arrow
+                } else if (next2 == 'D') {
+                    dx = -1; // left arrow
+                }
+            }
+        } else if (c == 'q' || c == 'Q') {
+            quit = true;
+        } else if (c == 'w' || c == 'W') {
+            dy = -1;
+        } else if (c == 's' || c == 'S') {
+            dy = 1;
+        } else if (c == 'd' || c == 'D') {
+            dx = 1;
+        } else if (c == 'a' || c == 'A') {
+            dx = -1;
         }
-        // TODO: WASD movement
+
+        if (quit || dx != 0 || dy != 0) {
+            std::lock_guard<std::mutex> lock(state.state_mutex);
+            if (quit) {
+                state.is_running = false;
+            } else {
+                state.player.move(dx, dy, state.width, state.height);
+                state.player_subpixel_x = static_cast<float>(state.player.get_position().x);
+            }
+        }
     }
 }
 
@@ -63,9 +169,61 @@ void game_engine::render_loop() {
         std::ostringstream frame;
         {
             std::lock_guard<std::mutex> lock(state.state_mutex);
-            // TODO: building the frame
+
+            int player_bg = colors::grass_bg;
+            position p_pos = state.player.get_position();
+            int p_width = state.player.get_width();
+
+            // rendering of lanes and obstacles
+            for (const auto& ln : state.lanes) {
+                int y = ln.get_y();
+                frame << terminal::move_cursor(0, y)
+                      << terminal::set_color(colors::white, ln.get_bg_color())
+                      << std::string(state.width, ' ');
+
+                if (y == p_pos.y) {
+                    player_bg = ln.get_bg_color();
+                }
+
+                for (const auto& obs : ln.get_obstacles()) {
+                    int obs_x = obs.get_position().x;
+                    int obs_w = obs.get_width();
+
+                    // if player is standing on a log, they get it's bg color
+                    if (y == p_pos.y && ln.get_type() == lane_type::River) {
+                        if (p_pos.x < obs_x + obs_w && p_pos.x + p_width > obs_x) {
+                            player_bg = obs.get_bg_color();
+                        }
+                    }
+
+                    // clipping to the left and right edge of map
+                    int vis_start = std::max(0, obs_x);
+                    int vis_end = std::min(state.width, obs_x + obs_w);
+                    if (vis_start < vis_end) {
+                        int offset = vis_start - obs_x;
+                        int len = vis_end - vis_start;
+                        frame << terminal::move_cursor(vis_start, y)
+                              << terminal::set_color(obs.get_fg_color(), obs.get_bg_color())
+                              << obs.get_sprite().substr(offset, len);
+                    }
+                }
+            }
+
+            // render player
+            frame << terminal::move_cursor(p_pos.x, p_pos.y)
+                  << terminal::set_color(state.player.get_fg_color(), player_bg)
+                  << state.player.get_sprite();
+
+            // HUD
+            frame << terminal::move_cursor(0, state.height)
+                  << terminal::reset_color()
+                  << "Skore: " << state.score
+                  << " | Level: " << state.level
+                  << " | Zivoty: " << state.lives
+                  << "   (WASD/Sipky: pohyb, Q/ESC: konec)   ";
         }
+
         std::cout << frame.str() << std::flush;
-        std::this_thread::sleep_for(std::chrono::milliseconds(33));
+        std::this_thread::sleep_for(std::chrono::milliseconds(33)); // 30 FPS
     }
 }
