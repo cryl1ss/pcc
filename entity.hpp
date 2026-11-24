@@ -26,7 +26,7 @@ public:
 class chicken : public entity {
 public:
     explicit chicken(position start_pos)
-        : entity(start_pos, "C", 15, 0) {} // symbol C for development
+        : entity(start_pos, "0", colors::chicken_fg, 0) {}
 
     void move(int dx, int dy, int max_x, int max_y);
     void set_x(int new_x, int max_x);
