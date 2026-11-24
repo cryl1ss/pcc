@@ -17,7 +17,6 @@ struct game_state {
 
     int score{0};
     int lives{3};
-    // Decide whether to do multiple levels;
     int level{1};
 
     std::atomic<bool> is_running{true}; // That's because this will be shared across multiple threads
