@@ -15,6 +15,19 @@ game_engine::~game_engine() {
     terminal::disable_raw_mode();
 }
 
+void game_engine::reset_game() {
+    state.score = 0;
+    state.lives = 3;
+    state.level = 1;
+    state.game_over = false;
+
+    position start{state.width / 2, state.height - 1};
+    state.player.reset(start);
+    state.player_subpixel_x = static_cast<float>(start.x);
+
+    init_level();
+}
+
 void game_engine::init_level() {
     state.lanes.clear();
     float mult = 1.0f + static_cast<float>(state.level - 1) * 0.15f;
@@ -141,12 +154,15 @@ void game_engine::input_loop() {
         } else if (c == 'a' || c == 'A') {
             dx = -2;
         }
+        bool restart = (c == 'r' || c == 'R');
 
-        if (quit || dx != 0 || dy != 0) {
+        if (quit || dx != 0 || dy != 0 || restart) {
             std::lock_guard<std::mutex> lock(state.state_mutex);
             if (quit) {
                 state.is_running = false;
-            } else {
+            } else if (restart && state.game_over) {
+                reset_game();
+            } else if (!state.game_over && (dx != 0 || dy != 0)) {
                 state.player.move(dx, dy, state.width, state.height);
                 state.player_subpixel_x = static_cast<float>(state.player.get_position().x);
             }
@@ -197,65 +213,92 @@ void game_engine::logic_loop() {
 }
 
 void game_engine::render_loop() {
+    bool game_over_drawn = false;
+
     while (state.is_running) {
         std::ostringstream frame;
+        bool should_flush = false;
         {
             std::lock_guard<std::mutex> lock(state.state_mutex);
 
-            int player_bg = colors::grass_bg;
-            position p_pos = state.player.get_position();
-            int p_width = state.player.get_width();
-
-            // rendering of lanes and obstacles
-            for (const auto& ln : state.lanes) {
-                int y = ln.get_y();
-                frame << terminal::move_cursor(0, y)
-                      << terminal::set_color(colors::white, ln.get_bg_color())
-                      << std::string(state.width, ' ');
-
-                if (y == p_pos.y) {
-                    player_bg = ln.get_bg_color();
-                }
-
-                for (const auto& obs : ln.get_obstacles()) {
-                    int obs_x = obs.get_position().x;
-                    int obs_w = obs.get_width();
-
-                    // if player is standing on a log, they get it's bg color
-                    if (y == p_pos.y && ln.get_type() == lane_type::River) {
-                        if (p_pos.x < obs_x + obs_w && p_pos.x + p_width > obs_x) {
-                            player_bg = obs.get_bg_color();
-                        }
-                    }
-
-                    // clipping to the left and right edge of map
-                    int vis_start = std::max(0, obs_x);
-                    int vis_end = std::min(state.width, obs_x + obs_w);
-                    if (vis_start < vis_end) {
-                        int offset = vis_start - obs_x;
-                        int len = vis_end - vis_start;
-                        frame << terminal::move_cursor(vis_start, y)
-                              << terminal::set_color(obs.get_fg_color(), obs.get_bg_color())
-                              << obs.get_sprite().substr(offset, len);
-                    }
-                }
+            if (!state.game_over) {
+                game_over_drawn = false;
             }
 
-            // render player
-            frame << terminal::move_cursor(p_pos.x, p_pos.y)
-                  << terminal::set_color(state.player.get_fg_color(), player_bg)
-                  << state.player.get_sprite();
+            if (!game_over_drawn) {
+                should_flush = true;
 
-            // HUD
-            frame << terminal::move_cursor(0, state.height)
-                  << terminal::reset_color()
-                  << "Skore: " << state.score
-                  << " | Level: " << state.level
-                  << " | Zivoty: " << state.lives
-                  << "   (WASD/Sipky: pohyb, Q/ESC: konec)   ";
+                int player_bg = colors::grass_bg;
+                position p_pos = state.player.get_position();
+                int p_width = state.player.get_width();
+
+                // rendering of lanes and obstacles
+                for (const auto& ln : state.lanes) {
+                    int y = ln.get_y();
+                    frame << terminal::move_cursor(0, y)
+                          << terminal::set_color(colors::white, ln.get_bg_color())
+                          << std::string(state.width, ' ');
+
+                    if (y == p_pos.y) {
+                        player_bg = ln.get_bg_color();
+                    }
+
+                    for (const auto& obs : ln.get_obstacles()) {
+                        int obs_x = obs.get_position().x;
+                        int obs_w = obs.get_width();
+
+                        // if player is standing on a log, they get it's bg color
+                        if (y == p_pos.y && ln.get_type() == lane_type::River) {
+                            if (p_pos.x < obs_x + obs_w && p_pos.x + p_width > obs_x) {
+                                player_bg = obs.get_bg_color();
+                            }
+                        }
+
+                        // clipping to the left and right edge of map
+                        int vis_start = std::max(0, obs_x);
+                        int vis_end = std::min(state.width, obs_x + obs_w);
+                        if (vis_start < vis_end) {
+                            int offset = vis_start - obs_x;
+                            int len = vis_end - vis_start;
+                            frame << terminal::move_cursor(vis_start, y)
+                                  << terminal::set_color(obs.get_fg_color(), obs.get_bg_color())
+                                  << obs.get_sprite().substr(offset, len);
+                        }
+                    }
+                }
+
+                // render player
+                frame << terminal::move_cursor(p_pos.x, p_pos.y)
+                      << terminal::set_color(state.player.get_fg_color(), player_bg)
+                      << state.player.get_sprite();
+
+                // HUD
+                frame << terminal::move_cursor(0, state.height)
+                      << terminal::reset_color()
+                      << "Skore: " << state.score
+                      << " | Level: " << state.level
+                      << " | Zivoty: " << state.lives
+                      << " | Q/ESC: Konec";
+
+                if (state.game_over) {
+                    const std::string line1 = "|         GAME OVER!         |";
+                    const std::string line2 = "| [R] Restart  [Q/ESC] Konec |";
+
+                    int start_x = (state.width - static_cast<int>(line1.size())) / 2;
+                    int start_y = (state.height - 2) / 2;
+
+                    frame << terminal::set_color(colors::white, colors::car_red)
+                          << terminal::move_cursor(start_x, start_y)     << line1
+                          << terminal::move_cursor(start_x, start_y + 1) << line2;
+
+                    game_over_drawn = true;
+                }
+            }
         }
 
-        std::cout << frame.str() << std::flush;
+        if (should_flush) {
+            std::cout << frame.str() << std::flush;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(33)); // 30 FPS
     }
 }

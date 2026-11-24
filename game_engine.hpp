@@ -11,6 +11,7 @@ private:
     void input_loop();
     void logic_loop();
     void render_loop();
+    void reset_game();
 
 public:
     game_engine();
