@@ -125,9 +125,9 @@ void game_engine::input_loop() {
                 } else if (next2 == 'B') {
                     dy = 1;  // down arrow
                 } else if (next2 == 'C') {
-                    dx = 1;  // right arrow
+                    dx = 2;  // right arrow
                 } else if (next2 == 'D') {
-                    dx = -1; // left arrow
+                    dx = -2; // left arrow
                 }
             }
         } else if (c == 'q' || c == 'Q') {
@@ -137,9 +137,9 @@ void game_engine::input_loop() {
         } else if (c == 's' || c == 'S') {
             dy = 1;
         } else if (c == 'd' || c == 'D') {
-            dx = 1;
+            dx = 2;
         } else if (c == 'a' || c == 'A') {
-            dx = -1;
+            dx = -2;
         }
 
         if (quit || dx != 0 || dy != 0) {
@@ -158,7 +158,39 @@ void game_engine::logic_loop() {
     while (state.is_running) {
         {
             std::lock_guard<std::mutex> lock(state.state_mutex);
-            // TODO: lane update, collision checking, end checking
+            if (!state.game_over) {
+                bool died = false;
+
+                for (auto& ln : state.lanes) {
+                    ln.update(state.width);
+
+                    float log_drift = 0.0f;
+                    if (ln.check_collision(state.player, log_drift)) {
+                        died = true;
+                    } else if (log_drift != 0.0f) {
+                        state.player_subpixel_x += log_drift;
+                        state.player.set_x(static_cast<int>(state.player_subpixel_x), state.width);
+                    }
+                }
+
+                if (died) {
+                    state.lives--;
+                    if (state.lives <= 0) {
+                        state.game_over = true;
+                    } else {
+                        position start{state.width / 2, state.height - 1};
+                        state.player.reset(start);
+                        state.player_subpixel_x = static_cast<float>(start.x);
+                    }
+                } else if (state.player.get_position().y == 0) {
+                    state.score += 100 * state.level;
+                    state.level++;
+                    position start{state.width / 2, state.height - 1};
+                    state.player.reset(start);
+                    state.player_subpixel_x = static_cast<float>(start.x);
+                    init_level();
+                }
+            }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
     }

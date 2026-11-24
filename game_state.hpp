@@ -13,6 +13,7 @@ struct game_state {
     chicken player;
     float player_subpixel_x{25.0f};
     std::vector<lane> lanes;
+    bool game_over{false};
 
     int score{0};
     int lives{3};
