@@ -12,6 +12,7 @@ add_executable(crossy_road
         lane.cpp
         terminal.cpp
         game_engine.cpp
+        arg_parser.cpp
 )
 
 target_link_libraries(crossy_road PRIVATE Threads::Threads)

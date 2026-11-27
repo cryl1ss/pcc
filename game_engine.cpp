@@ -7,7 +7,8 @@
 #include "game_engine.hpp"
 #include "terminal.hpp"
 
-game_engine::game_engine() {
+game_engine::game_engine(const game_config& config) : config(config) {
+    state.lives = config.initial_lives;
     init_level();
 }
 
@@ -17,7 +18,7 @@ game_engine::~game_engine() {
 
 void game_engine::reset_game() {
     state.score = 0;
-    state.lives = 3;
+    state.lives = config.initial_lives;
     state.level = 1;
     state.game_over = false;
 
@@ -30,7 +31,7 @@ void game_engine::reset_game() {
 
 void game_engine::init_level() {
     state.lanes.clear();
-    float mult = 1.0f + static_cast<float>(state.level - 1) * 0.15f;
+    float mult = config.speed_multiplier * (1.0f + static_cast<float>(state.level - 1) * 0.15f);
 
     // y = 0: finish lane
     state.lanes.emplace_back(0, lane_type::Grass, direction::Right, 0.0f, colors::grass_bg);
